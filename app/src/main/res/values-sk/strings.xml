@@ -48,7 +48,7 @@
     <string name="add_dialog_base_urls_dropdown_clear">Vymazanie URL adresy služby</string>
     <string name="detail_no_notifications_text">K tejto téme ste zatiaľ nedostali žiadne upozornenia.</string>
     <string name="detail_how_to_intro">Ak chcete posielať oznámenia do tejto témy, jednoducho zadajte adresu PUT alebo POST na URL adresu témy.</string>
-    <string name="detail_how_to_example"><![CDATA[ Napríklad(použitím curl):<br/><tt>$ curl -d \"Ahoj\" %1$s</tt> ]]></string>
+    <string name="detail_how_to_example"><![CDATA[" Napríklad(použitím curl):<br><tt>$ curl -d \"Ahoj\" %1$s</tt> "]]></string>
     <string name="detail_clear_dialog_cancel">Zrušiť</string>
     <string name="detail_delete_dialog_message">Odhlásiť sa z tejto témy a vymazať všetky prijaté oznámenia\?</string>
     <string name="detail_delete_dialog_permanently_delete">Vymazať natrvalo</string>
@@ -350,8 +350,6 @@
     <string name="common_certificate_valid_until">Platný do</string>
     <string name="common_certificate_added_toast">Certifikát pridaný</string>
     <string name="common_certificate_deleted_toast">Certifikát odstránený</string>
-    <string name="channel_subscriber_notification_reconnecting_one">opätovné pripojenie k 1 téme …</string>
-    <string name="channel_subscriber_notification_reconnecting_other">opätovné pripájanie k %1$d témam …</string>
     <string name="main_menu_connection_error">Chyba pripojenia</string>
     <string name="main_banner_websocket_reconnect_text">Aby sa WebSockety mohli znovu pripojiť na pozadí, udeľte aplikácii ntfy povolenie Budíky a pripomienky</string>
     <string name="main_banner_websocket_reconnect_button_remind_later">Opýtaj sa neskôr</string>
@@ -431,6 +429,9 @@
     <string name="custom_headers_dialog_title_edit">Upraviť vlastnú hlavičku</string>
     <string name="custom_headers_dialog_name_hint">Názov hlavičky (napr. CF-Access-Client-Id)</string>
     <string name="custom_headers_dialog_value_hint">Hodnota hlavičky (napr. 9f3c2e4a1b2d4e)</string>
+    <string name="channel_connection_alert_name">Upozornenia pripojenia</string>
+    <string name="connection_alert_title">Strata pripojenia</string>
+    <string name="connection_alert_text_one">Nebolo možné pripojiť sa ku %1$s počas viac ako %2$d minút. Skontrolujte Vaše sieťové pripojenie.</string>
     <string name="settings_keep_alive_header">Udržiavať aktívne</string>
     <string name="settings_keep_alive_enabled_title">Vylepšená spoľahlivosť na pozadí</string>
     <string name="settings_keep_alive_enabled_summary_enabled">Pravidelne reštartuje službu odberu na zlepšenie spoľahlivosti doručenia (môže spotrebovať viac batérie)</string>

@@ -411,8 +411,6 @@
     <string name="common_certificate_valid_until">תקף עד</string>
     <string name="common_certificate_added_toast">נוסף אישור</string>
     <string name="common_certificate_deleted_toast">אישור נמחק</string>
-    <string name="channel_subscriber_notification_reconnecting_one">חיבור מחדש לנושא אחד…</string>
-    <string name="channel_subscriber_notification_reconnecting_other">חיבור מחדש ל־%1$d נושאים…</string>
     <string name="main_menu_connection_error">שגיאת חיבור</string>
     <string name="add_dialog_error_ssl_untrusted">אישור השרת לא אמין</string>
     <string name="detail_no_search_results">החיפוש שלך לא הניב תוצאות</string>
@@ -424,6 +422,9 @@
     <string name="client_certificate_dialog_error_invalid_p12_password">סיסמה שגויה או קובץ PKCS#12 פגום</string>
     <string name="client_certificate_dialog_error_wrong_password">סיסמה שגויה או קובץ PKCS#12 שגוי</string>
     <string name="client_certificate_dialog_password_hint">סיסמה</string>
+    <string name="channel_subscriber_notification_no_network_title">בהמתנה לרשת</string>
+    <string name="channel_subscriber_notification_no_network_text">ההתראות תחזורנה כאשר הרשת האלחוטית או תקשורת הנתונים הסלולרית תהיינה זמינות</string>
+    <string name="channel_connection_alert_name">התראות חיבור</string>
     <string name="settings_keep_alive_header">שמירה פעילה</string>
     <string name="settings_keep_alive_enabled_title">אמינות משופרת ברקע</string>
     <string name="settings_keep_alive_enabled_summary_enabled">מאתחל מעת לעת את שירות המנויים כדי לשפר את אמינות המסירה (עשוי להשתמש ביותר סוללה)</string>

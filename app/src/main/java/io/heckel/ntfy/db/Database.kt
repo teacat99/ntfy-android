@@ -98,7 +98,8 @@ enum class ConnectionState {
 data class ConnectionDetails(
     val state: ConnectionState = ConnectionState.NOT_APPLICABLE,
     val error: Throwable? = null,
-    val nextRetryTime: Long = 0L
+    val nextRetryTime: Long = 0L,
+    val disconnectedSince: Long = 0L // ms timestamp we last left CONNECTED (0 = connected); drives the connection-lost alert
 ) {
     fun getStackTraceString(): String {
         return error?.stackTraceToString() ?: ""
@@ -573,6 +574,9 @@ interface SubscriptionDao {
         LIMIT 1
     """)
     fun getLastNotificationId(subscriptionIds: Collection<Long>): String?
+
+    @Query("UPDATE subscription SET icon = :icon WHERE id = :subscriptionId")
+    fun updateSubscriptionIcon(subscriptionId: Long, icon: String?)
 
     @Query("DELETE FROM subscription WHERE id = :subscriptionId")
     fun remove(subscriptionId: Long)
