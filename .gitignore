@@ -57,3 +57,11 @@ proguard-project.txt
 # Android Studio/IDEA
 *.iml
 .idea
+
+# Never commit local release credentials
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.pass
+keystore.properties
