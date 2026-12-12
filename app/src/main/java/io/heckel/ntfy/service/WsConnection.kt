@@ -2,6 +2,7 @@ package io.heckel.ntfy.service
 
 import android.app.AlarmManager
 import android.os.Build
+import android.os.SystemClock
 import io.heckel.ntfy.db.ConnectionState
 import io.heckel.ntfy.db.CustomHeader
 import io.heckel.ntfy.db.Notification
@@ -16,6 +17,7 @@ import io.heckel.ntfy.util.topicShortUrl
 import io.heckel.ntfy.util.topicUrlWs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -23,7 +25,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
-import java.util.Calendar
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -52,6 +53,8 @@ class WsConnection(
     private var webSocket: WebSocket? = null
     private var state: State? = null
     private var closed = false
+    private var retryJob: Job? = null
+    private var retryAt = 0L
 
     private val globalId = GLOBAL_ID.incrementAndGet()
     private val listenerId = AtomicLong(0)
@@ -71,11 +74,11 @@ class WsConnection(
             Log.d(TAG,"$shortUrl (gid=$globalId): Not (re-)starting, because connection is marked closed/connecting/connected")
             return
         }
-        if (webSocket != null) {
-            webSocket!!.close(WS_CLOSE_NORMAL, "")
-        }
-        state = State.Connecting
         val nextListenerId = listenerId.incrementAndGet()
+        retryJob?.cancel()
+        retryJob = null
+        webSocket?.close(WS_CLOSE_NORMAL, "")
+        state = State.Connecting
         val since = repository.getLastNotificationId(topicsToSubscriptionIds.values) ?: ApiService.SINCE_NONE
         val urlWithSince = topicUrlWs(baseUrl, topicsStr, since)
         val request = HttpUtil.requestBuilder(urlWithSince, user, customHeaders).build()
@@ -86,6 +89,7 @@ class WsConnection(
     @Synchronized
     override fun close() {
         closed = true
+        listenerId.incrementAndGet()
         scope.cancel()
         if (webSocket == null) {
             Log.d(TAG,"$shortUrl (gid=$globalId): Not closing existing connection, because there is no active web socket")
@@ -98,38 +102,38 @@ class WsConnection(
     }
 
     @Synchronized
-    fun scheduleReconnect(seconds: Int) {
-        if (closed || state == State.Connecting || state == State.Connected) {
-            Log.d(TAG,"$shortUrl (gid=$globalId): Not rescheduling connection, because connection is marked closed/connecting/connected")
-            return
+    override fun retryIfOverdue() {
+        if (state == State.Scheduled && SystemClock.elapsedRealtime() >= retryAt) {
+            start()
         }
+    }
+
+    // Called with the connection lock held. A stale callback must never start a
+    // second connection after a service refresh or an explicit unsubscribe.
+    private fun scheduleReconnect(error: Throwable?) {
+        if (closed || state == State.Scheduled) return
         state = State.Scheduled
-        Log.d(TAG,"$shortUrl (gid=$globalId): Scheduling a restart in $seconds seconds (via alarm manager)")
-        val reconnectTime = Calendar.getInstance()
-        reconnectTime.add(Calendar.SECOND, seconds)
-        // The AlarmManager callback runs on the main thread, but start() accesses the database,
-        // so we dispatch to a background thread using the connection's own scope.
-        val startOnBackgroundThread = { scope.launch { start() } }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (alarmManager.canScheduleExactAlarms()) {
-                alarmManager.setExact(
-                    AlarmManager.RTC_WAKEUP,
-                    reconnectTime.timeInMillis,
-                    RECONNECT_TAG,
-                    { startOnBackgroundThread() },
-                    null
-                )
-            } else {
-                Log.d(TAG, "SCHEDULE_EXACT_ALARM permission denied: Failed to reschedule websocket connection")
+        val delayMillis = retryDelayMillis(++errorCount)
+        retryAt = SystemClock.elapsedRealtime() + delayMillis
+        val id = listenerId.get()
+        connectionDetailsListener(baseUrl, ConnectionState.CONNECTING, error, System.currentTimeMillis() + delayMillis)
+        Log.d(TAG, "$shortUrl (gid=$globalId): Retrying WebSocket in ${delayMillis}ms")
+        retryJob = scope.launch {
+            awaitReconnect(delayMillis) { wake ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
+                    Log.d(TAG, "Exact alarms unavailable, using the coroutine timer")
+                    return@awaitReconnect null
+                }
+                val alarm = AlarmManager.OnAlarmListener { wake() }
+                alarmManager.setExact(AlarmManager.ELAPSED_REALTIME_WAKEUP, retryAt, RECONNECT_TAG, alarm, null)
+                return@awaitReconnect { alarmManager.cancel(alarm) }
             }
-        } else {
-            alarmManager.setExact(
-                AlarmManager.RTC_WAKEUP,
-                reconnectTime.timeInMillis,
-                RECONNECT_TAG,
-                { startOnBackgroundThread() },
-                null
-            )
+            synchronized(this@WsConnection) {
+                if (!closed && listenerId.get() == id && state == State.Scheduled) {
+                    retryJob = null
+                    start()
+                }
+            }
         }
     }
 
@@ -162,10 +166,15 @@ class WsConnection(
             }
         }
 
+        override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+            // Acknowledge the server's close frame so OkHttp can finish the handshake.
+            webSocket.close(WS_CLOSE_NORMAL, "")
+        }
+
         override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
             synchronize("onClosed") {
                 Log.w(TAG, "$shortUrl (gid=$globalId, lid=$id): Closed connection")
-                state = State.Disconnected
+                scheduleReconnect(null)
             }
         }
 
@@ -176,15 +185,6 @@ class WsConnection(
                 } else {
                     Log.e(TAG, "$shortUrl (gid=$globalId, lid=$id): Connection failed (response code ${response.code}, message: ${response.message}): ${t.message}", t)
                 }
-                if (closed) {
-                    Log.d(TAG, "$shortUrl (gid=$globalId, lid=$id): Connection marked as closed. Not retrying.")
-                    return@synchronize
-                }
-                state = State.Disconnected
-                errorCount++
-                val retrySeconds = RETRY_SECONDS.getOrNull(errorCount-1) ?: RETRY_SECONDS.last()
-                val nextRetryTime = System.currentTimeMillis() + (retrySeconds * 1000L)
-                
                 // Special cases:
                 // - Ignore broken connections in the UI, we don't want to show warning icons
                 // - Handle authentication errors
@@ -195,14 +195,13 @@ class WsConnection(
                     isResponseCode(response, 401, 403) && response != null -> NotAuthorizedException(response.code, response.message, t)
                     else -> t
                 }
-                connectionDetailsListener(baseUrl, ConnectionState.CONNECTING, error, nextRetryTime)
-                scheduleReconnect(retrySeconds)
+                scheduleReconnect(error)
             }
         }
 
         private fun synchronize(tag: String, fn: () -> Unit) {
-            synchronized(this) {
-                if (listenerId.get() == id) {
+            synchronized(this@WsConnection) {
+                if (!closed && listenerId.get() == id) {
                     fn()
                 } else {
                     Log.w(TAG, "$shortUrl (gid=$globalId, lid=$id): Skipping synchronized block '$tag', because listener ID does not match ${listenerId.get()}")
@@ -219,7 +218,6 @@ class WsConnection(
         private const val TAG = "NtfyWsConnection"
         private const val RECONNECT_TAG = "WsReconnect"
         private const val WS_CLOSE_NORMAL = 1000
-        private val RETRY_SECONDS = listOf(1, 1, 1, 5, 10, 15, 20, 30, 45, 60, 120)
         private val GLOBAL_ID = AtomicLong(0)
     }
 }

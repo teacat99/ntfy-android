@@ -17,6 +17,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import okhttp3.Call
+import java.io.EOFException
 
 class JsonConnection(
     private val connectionId: ConnectionId,
@@ -66,20 +67,19 @@ class JsonConnection(
                         }
                     }
                     
-                    Log.d(TAG, "[$url] Connection closed cleanly")
+                    if (isActive && serviceActive()) throw EOFException("Subscription stream ended")
                 } catch (e: Exception) {
                     if (!isActive) {
                         Log.d(TAG, "[$url] Connection cancelled")
                         break
                     }
                     Log.d(TAG, "[$url] Connection broken, reconnecting ...")
-                    errorCount++
-                    val retrySeconds = RETRY_SECONDS.getOrNull(errorCount-1) ?: RETRY_SECONDS.last()
-                    val nextRetryTime = System.currentTimeMillis() + (retrySeconds * 1000L)
+                    val delayMillis = retryDelayMillis(++errorCount)
+                    val nextRetryTime = System.currentTimeMillis() + delayMillis
                     val error = if (isConnectionBrokenException(e)) null else e
                     connectionDetailsListener(baseUrl, ConnectionState.CONNECTING, error, nextRetryTime)
-                    Log.w(TAG, "[$url] Retrying connection in ${retrySeconds}s ...")
-                    delay(retrySeconds * 1000L)
+                    Log.w(TAG, "[$url] Retrying connection in ${delayMillis}ms ...")
+                    delay(delayMillis)
                 }
             }
             Log.d(TAG, "[$url] Connection fully SHUT DOWN")
@@ -94,6 +94,5 @@ class JsonConnection(
 
     companion object {
         private const val TAG = "NtfyJsonConnection"
-        private val RETRY_SECONDS = listOf(1, 1, 1, 5, 10, 15, 20, 30, 45, 60, 120)
     }
 }

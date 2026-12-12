@@ -14,6 +14,7 @@ import io.heckel.ntfy.msg.NotificationService
 import io.heckel.ntfy.util.CertUtil
 import io.heckel.ntfy.util.Log
 import io.heckel.ntfy.util.topicUrl
+import io.heckel.ntfy.worker.KeepAliveWorker
 import java.io.InputStreamReader
 
 class Backuper(val context: Context) {
@@ -54,6 +55,10 @@ class Backuper(val context: Context) {
         applyUsers(backupFile.users)
         applyTrustedCertificates(backupFile.trustedCertificates)
         applyClientCertificates(backupFile.clientCertificates)
+        backupFile.settings?.keepAliveEnabled?.let { enabled ->
+            repository.setKeepAliveEnabled(enabled)
+            if (enabled) KeepAliveWorker.scheduleNow(context) else KeepAliveWorker.cancel(context)
+        }
     }
 
     private fun applySettings(settings: Settings?) {
@@ -78,6 +83,7 @@ class Backuper(val context: Context) {
         if (settings.connectionProtocol != null) {
             repository.setConnectionProtocol(settings.connectionProtocol)
         }
+        settings.hideFromRecents?.let { repository.setKeepAliveHideFromRecentsEnabled(it) }
         if (settings.broadcastEnabled != null) {
             repository.setBroadcastEnabled(settings.broadcastEnabled)
         }
@@ -277,6 +283,8 @@ class Backuper(val context: Context) {
             darkMode = repository.getDarkMode(),
             dynamicColors = repository.getDynamicColorsEnabled(),
             connectionProtocol = repository.getConnectionProtocol(),
+            keepAliveEnabled = repository.getKeepAliveEnabled(),
+            hideFromRecents = repository.getKeepAliveHideFromRecentsEnabled(),
             broadcastEnabled = repository.getBroadcastEnabled(),
             recordLogs = repository.getRecordLogs(),
             defaultBaseUrl = repository.getDefaultBaseUrl() ?: "",
@@ -427,6 +435,8 @@ data class Settings(
     val mutedUntil: Long?,
     val connectionAlertSeconds: Long?,
     val lastSharedTopics: List<String>?,
+    val keepAliveEnabled: Boolean? = null,
+    val hideFromRecents: Boolean? = null,
 )
 
 data class Subscription(

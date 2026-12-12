@@ -32,10 +32,14 @@ import io.heckel.ntfy.util.Log
 import io.heckel.ntfy.util.isNetworkAvailable
 import io.heckel.ntfy.util.shortUrl
 import io.heckel.ntfy.util.topicUrl
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -67,7 +71,8 @@ import java.util.concurrent.ConcurrentHashMap
  */
 class SubscriberService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
-    private var isServiceStarted = false
+    @Volatile private var isServiceStarted = false
+    private val refreshScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val repository by lazy { (application as Application).repository }
     private val dispatcher by lazy { NotificationDispatcher(this, repository) }
     private val api by lazy { ApiService(this) }
@@ -154,6 +159,7 @@ class SubscriberService : Service() {
 
     override fun onDestroy() {
         Log.d(TAG, "Subscriber service has been destroyed")
+        refreshScope.cancel()
         stopService()
         sendBroadcast(Intent(this, AutoRestartReceiver::class.java)) // Restart it if necessary!
         super.onDestroy()
@@ -175,9 +181,11 @@ class SubscriberService : Service() {
     private fun stopService() {
         Log.d(TAG, "Stopping the foreground service")
 
+        isServiceStarted = false
         // Cancelling all remaining jobs and open HTTP calls
         connections.values.forEach { connection -> connection.close() }
         connections.clear()
+        repository.clearConnectionDetails()
 
         // Releasing wake-lock and stopping ourselves
         try {
@@ -193,20 +201,14 @@ class SubscriberService : Service() {
         } catch (e: Exception) {
             Log.d(TAG, "Service stopped without being started: ${e.message}")
         }
-
-        isServiceStarted = false
     }
 
     private fun refreshConnections() {
-        GlobalScope.launch(Dispatchers.IO) {
-            if (!refreshMutex.tryLock()) {
-                Log.d(TAG, "Refreshing subscriptions already in progress. Skipping.")
-                return@launch
-            }
-            try {
-                reallyRefreshConnections()
-            } finally {
-                refreshMutex.unlock()
+        // A network handoff may arrive during an earlier refresh. Serialize
+        // these events so we also process the final network state.
+        refreshScope.launch {
+            refreshMutex.withLock {
+                if (isServiceStarted) reallyRefreshConnections()
             }
         }
     }
@@ -275,8 +277,9 @@ class SubscriberService : Service() {
         Log.d(TAG, "- Obsolete connections: $obsoleteConnectionIds")
         Log.d(TAG, "- Match? --> $match")
 
+        // Matching subscriptions do not guarantee a working socket.
+        desiredConnectionIds.forEach { connections[it]?.retryIfOverdue() }
         if (match) {
-            Log.d(TAG, "- No action required.")
             return
         }
 

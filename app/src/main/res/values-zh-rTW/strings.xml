@@ -329,13 +329,13 @@
     <string name="detail_settings_appearance_icon_error_saving">無法儲存圖示：%1$s</string>
     <string name="detail_settings_global_setting_title">使用全域設定</string>
     <string name="user_dialog_description_edit">你可以編輯該使用者的使用者名稱和密碼，或刪除該使用者。</string>
-    <string name="main_banner_websocket_reconnect_text">為確保 WebSocket 能在背景重新連線，請授予 ntfy「鬧鐘與提醒」權限</string>
+    <string name="main_banner_websocket_reconnect_text">WebSocket 會自動重新連線。允許「鬧鐘與提醒」權限有助於在裝置休眠時及時重試。</string>
     <string name="main_banner_websocket_reconnect_button_dismiss">關閉</string>
     <string name="main_banner_websocket_reconnect_button_remind_later">稍後再問</string>
     <string name="main_banner_websocket_reconnect_button_enable_now">立即授權</string>
     <string name="settings_advanced_exact_alarms_title">精準提醒</string>
-    <string name="settings_advanced_exact_alarms_true">ntfy 可以排程精準提醒。精準提醒是讓 WebSocket 能在背景重新連線的必要條件。點選即可撤回此權限。</string>
-    <string name="settings_advanced_exact_alarms_false">ntfy 無法排程精準提醒。精準提醒是讓 WebSocket 能在背景重新連線的必要條件。點選即可授予此權限。</string>
+    <string name="settings_advanced_exact_alarms_true">已允許使用精準提醒在背景重試。輕觸即可撤銷權限。</string>
+    <string name="settings_advanced_exact_alarms_false">WebSocket 透過應用程式內的計時器重試，裝置休眠時可能延遲。輕觸即可允許精準提醒。</string>
     <string name="settings_general_dynamic_colors_title">動態色彩</string>
     <string name="settings_general_dynamic_colors_summary_enabled">使用系統動態色彩</string>
     <string name="settings_general_dynamic_colors_summary_disabled">使用 ntfy 主題色彩</string>
@@ -488,7 +488,7 @@
     <string name="channel_subscriber_notification_no_network_text">當 Wi-Fi 或行動數據可用時通知將會恢復</string>
     <string name="settings_keep_alive_header">保活</string>
     <string name="settings_keep_alive_enabled_title">增強背景可靠性</string>
-    <string name="settings_keep_alive_enabled_summary_enabled">定期重新啟動訂閱服務以提升送達可靠性（可能更耗電）</string>
+    <string name="settings_keep_alive_enabled_summary_enabled">定期檢查即時訂閱，嘗試恢復異常連線（可能更耗電）</string>
     <string name="settings_keep_alive_enabled_summary_disabled">使用預設背景行為（較省電）</string>
     <string name="settings_keep_alive_hide_from_recents_title">從最近任務隱藏</string>
     <string name="settings_keep_alive_hide_from_recents_summary_enabled">從最近任務列表移除（降低「一鍵清理」被殺的機率）</string>

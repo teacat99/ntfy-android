@@ -2,16 +2,18 @@ package io.heckel.ntfy.worker
 
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import androidx.core.content.ContextCompat
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import io.heckel.ntfy.db.ConnectionDetails
+import io.heckel.ntfy.db.ConnectionState
 import io.heckel.ntfy.db.Repository
 import io.heckel.ntfy.service.SubscriberService
 import io.heckel.ntfy.util.Log
+import kotlinx.coroutines.CancellationException
 import java.util.concurrent.TimeUnit
 
 /**
@@ -26,50 +28,35 @@ class KeepAliveWorker(appContext: Context, params: WorkerParameters) : Coroutine
         val context = applicationContext
         val repository = Repository.getInstance(context)
 
-        // 1. Check if keep-alive is enabled
+        // A cancelled request may already have started.
         if (!repository.getKeepAliveEnabled()) {
             Log.d(TAG, "Keep-alive disabled; skipping")
             return Result.success()
         }
 
         try {
-            // 2. Check if there are instant subscriptions (avoid starting service unnecessarily)
-            val instantSubs = repository
-                .getSubscriptionIdsWithInstantStatus()
-                .filter { (_, instant) -> instant }
-
-            if (instantSubs.isEmpty()) {
-                Log.d(TAG, "No instant subscriptions; skipping service start")
-                return Result.success()
+            val now = System.currentTimeMillis()
+            val needsRefresh = repository.getSubscriptions().any {
+                it.instant && it.connectionDetails.needsKeepAlive(now)
             }
-
-            // 3. Ensure the subscriber service is running
-            ensureSubscriberServiceRunning(context)
+            if (needsRefresh) {
+                val intent = Intent(context, SubscriberService::class.java).apply {
+                    action = SubscriberService.Action.START.name
+                }
+                ContextCompat.startForegroundService(context, intent)
+                Log.d(TAG, "SubscriberService start triggered")
+            }
             return Result.success()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.w(TAG, "KeepAliveWorker failed: ${e.message}")
             return Result.success() // Keep-alive is best-effort; don't spam retries
         } finally {
             // Schedule next run only if still enabled
-            if (repository.getKeepAliveEnabled()) {
+            if (!isStopped && repository.getKeepAliveEnabled()) {
                 enqueueNext(context)
             }
-        }
-    }
-
-    private fun ensureSubscriberServiceRunning(context: Context) {
-        val intent = Intent(context, SubscriberService::class.java).apply {
-            action = SubscriberService.Action.START.name
-        }
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                ContextCompat.startForegroundService(context, intent)
-            } else {
-                context.startService(intent)
-            }
-            Log.d(TAG, "SubscriberService start triggered")
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed to (re-)start SubscriberService: ${e.message}")
         }
     }
 
@@ -111,8 +98,10 @@ class KeepAliveWorker(appContext: Context, params: WorkerParameters) : Coroutine
                 .setInitialDelay(REPEAT_INTERVAL_MINUTES, TimeUnit.MINUTES)
                 .addTag(WORK_TAG)
                 .build()
-            WorkManager.getInstance(context).enqueueUniqueWork(WORK_NAME, ExistingWorkPolicy.APPEND, request)
+            WorkManager.getInstance(context).enqueueUniqueWork(WORK_NAME, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
         }
     }
 }
 
+internal fun ConnectionDetails.needsKeepAlive(now: Long): Boolean =
+    state != ConnectionState.CONNECTED && nextRetryTime <= now
